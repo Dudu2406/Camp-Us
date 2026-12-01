@@ -452,7 +452,7 @@ let S,
     d: { t: "", b: "", c: "Discussions", o: "" },
     pop: null,
   };
-Object.assign(V, { ret: null, mfrom: null, enter: 0, fresh: null, page: null, mc: null, ms: "", md: {}, mnew: 0, ptab: "posts", chat: { open: 0, min: 0, cid: null } });
+Object.assign(V, { ret: null, mfrom: null, enter: 0, fresh: null, page: null, mc: null, ms: "", md: {}, at: {}, mnew: 0, ptab: "posts", chat: { open: 0, min: 0, cid: null } });
 const load = () => {
   try {
     const s = JSON.parse(localStorage.getItem("ciitf4") || "null");
@@ -733,19 +733,130 @@ function mlist(an) {
   return (
     cs.map((c) => {
       const o = other(c), v = vis(c), l = v[v.length - 1], n = unr(c);
-      return `<button class="mrow${c.id == curC() ? " on" : ""}" data-a="${an}" data-v="${c.id}" aria-current="${c.id == curC()}"><span class="av">${avh(o)}</span><span class="mi"><b>${esc(o.n)}${n ? `<span class="sr"> (${n} unread)</span>` : ""}</b><span class="mp${n ? " un" : ""}">${l ? (l.f == S.me.id ? "You: " : "") + esc(l.t) : "No messages yet"}</span></span><span class="mm">${l ? fmtT(l.ts) : ""}${n ? `<span class="bdg" aria-hidden="true">${n}</span>` : ""}</span></button>`;
+      return `<button class="mrow${c.id == curC() ? " on" : ""}" data-a="${an}" data-v="${c.id}" aria-current="${c.id == curC()}"><span class="av">${avh(o)}</span><span class="mi"><b>${esc(o.n)}${n ? `<span class="sr"> (${n} unread)</span>` : ""}</b><span class="mp${n ? " un" : ""}">${l ? (l.f == S.me.id ? "You: " : "") + attPrev(l) : "No messages yet"}</span></span><span class="mm">${l ? fmtT(l.ts) : ""}${n ? `<span class="bdg" aria-hidden="true">${n}</span>` : ""}</span></button>`;
     }).join("") ||
     `<div class="mut" style="padding:12px">${q ? "No conversations match your search." : "No conversations yet. Press ＋ New to start one."}</div>`
   );
+}
+/* ---------- Chat attachments ---------- */
+const AT_IMG = ["image/png", "image/jpeg", "image/webp", "image/gif"],
+  AT_EXT = /\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip)$/i,
+  AT_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip",
+  AT_MAX = 4,
+  AT_FILE_KB = 500,
+  fmtSz = (b) => (b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1) + " MB"),
+  isImgD = (d) => /^data:image\/(png|jpeg|webp|gif);base64,/.test(d || ""),
+  isFileD = (d) => /^data:[\w.+\/-]*;base64,/.test(d || "");
+function readAtt(f) {
+  const dataUrl = (extra) =>
+    new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res({ n: f.name, ty: f.type || "application/octet-stream", sz: f.size, d: r.result, ...extra });
+      r.onerror = () => rej(new Error(`Couldn’t read “${f.name}”. Try attaching it again.`));
+      r.readAsDataURL(f);
+    });
+  const img = AT_IMG.includes(f.type);
+  if (!img && !AT_EXT.test(f.name)) return Promise.reject(new Error(`“${f.name}” can’t be attached. Use a photo, PDF, Office document, text file or zip.`));
+  if (f.size > 25 * 1048576) return Promise.reject(new Error(`“${f.name}” is ${fmtSz(f.size)}. Choose a file under 25 MB.`));
+  if (!img) return f.size > AT_FILE_KB * 1024 ? Promise.reject(new Error(`“${f.name}” is ${fmtSz(f.size)}. Documents must be under ${AT_FILE_KB} KB (photos are shrunk for you).`)) : dataUrl();
+  if (f.type == "image/gif" && f.size <= 300 * 1024) return dataUrl();
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      let max = 1280, q = 0.82, out = "";
+      for (let i = 0; i < 5; i++) {
+        const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(im.width * k));
+        cv.height = Math.max(1, Math.round(im.height * k));
+        const g = cv.getContext("2d");
+        g.fillStyle = "#fff";
+        g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(im, 0, 0, cv.width, cv.height);
+        out = cv.toDataURL("image/jpeg", q);
+        if (out.length * 0.75 < 300 * 1024) break;
+        max *= 0.75;
+        q = Math.max(0.5, q - 0.08);
+      }
+      res({ n: f.name.replace(/\.\w+$/, "") + ".jpg", ty: "image/jpeg", sz: Math.round(out.length * 0.75), d: out });
+    };
+    im.onerror = () => {
+      URL.revokeObjectURL(url);
+      rej(new Error(`“${f.name}” isn’t a readable image.`));
+    };
+    im.src = url;
+  });
+}
+async function addAtt(files) {
+  const c = getC(curC());
+  if (!c || !files.length) return;
+  const list = (V.at[c.id] = V.at[c.id] || []), errs = [];
+  let added = 0;
+  for (const f of files) {
+    if (list.length >= AT_MAX) {
+      errs.push(`You can attach up to ${AT_MAX} files per message. Remove one to add another.`);
+      break;
+    }
+    try {
+      list.push(await readAtt(f));
+      added++;
+    } catch (e) {
+      errs.push(e.message);
+    }
+  }
+  mr("#" + (curC() == V.chat.cid && V.page != "msgs" ? "ci" : "mi"));
+  const er = $("#merr");
+  if (er) er.textContent = errs.join(" ");
+  if (added) toast(added == 1 ? "Attached " + list[list.length - 1].n : `Attached ${added} files`);
+}
+function attHTML(m) {
+  if (!m.a || !m.a.length) return "";
+  return `<div class="matt${m.t ? " wt" : ""}">${m.a
+    .map((x, i) =>
+      isImgD(x.d)
+        ? `<button class="mimg" data-a="aview" data-v="${m.ts}:${i}" aria-label="Open photo ${esc(x.n)}"><img src="${x.d}" alt="${esc(x.n)}"></button>`
+        : `<a class="mfile" ${isFileD(x.d) ? `href="${x.d}" download="${esc(x.n)}"` : ""} aria-label="Download ${esc(x.n)}, ${fmtSz(x.sz || 0)}"><span aria-hidden="true">📄</span><span class="mfn">${esc(x.n)}</span><span class="mfs">${fmtSz(x.sz || 0)}</span></a>`,
+    )
+    .join("")}</div>`;
+}
+const attPrev = (m) => (m.t ? esc(m.t) : m.a && m.a.length ? "📎 " + (m.a.length > 1 ? m.a.length + " attachments" : isImgD(m.a[0].d) ? "Photo" : esc(m.a[0].n)) : "");
+function lbClose() {
+  const d = $("#lb");
+  if (!d) return;
+  const o = d._op;
+  d.remove();
+  if (o && document.contains(o)) o.focus();
+}
+function lbOpen(a, opener) {
+  lbClose();
+  const d = document.createElement("div");
+  d.id = "lb";
+  d.className = "lb";
+  d.setAttribute("role", "dialog");
+  d.setAttribute("aria-modal", "true");
+  d.setAttribute("aria-label", "Photo: " + a.n);
+  d.innerHTML = `<button class="btn lbx" data-lbx aria-label="Close photo">✕ Close</button><img src="${a.d}" alt="${esc(a.n)}"><a class="btn sm lbdl" href="${a.d}" download="${esc(a.n)}">Download photo</a>`;
+  d.addEventListener("click", (e) => {
+    if (e.target === d || e.target.closest("[data-lbx]")) lbClose();
+  });
+  d.addEventListener("keydown", (e) => {
+    if (e.key != "Tab") return;
+    const f = [...d.querySelectorAll("button,a")], i = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  });
+  d._op = opener;
+  document.body.appendChild(d);
+  d.querySelector(".lbx").focus();
 }
 function mthread(c, id) {
   const o = other(c), v = vis(c), lo = v.map((m) => m.f == S.me.id).lastIndexOf(true);
   const log = v.map((m, i) => {
     const me = m.f == S.me.id;
-    return `${i == 0 || !sameDay(v[i - 1].ts, m.ts) ? `<div class="mday">${new Date(m.ts).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</div>` : ""}<div class="mg ${me ? "me" : "th"}"><div class="mb"><span class="sr">${me ? "You" : esc(o.n)}: </span>${esc(m.t)}</div><div class="mtm">${fmtM(m.ts)}${me && i == lo ? " · Sent" : ""}</div></div>`;
+    return `${i == 0 || !sameDay(v[i - 1].ts, m.ts) ? `<div class="mday">${new Date(m.ts).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</div>` : ""}<div class="mg ${me ? "me" : "th"}"><div class="mb${m.t ? "" : " onlya"}"><span class="sr">${me ? "You" : esc(o.n)}: </span>${esc(m.t)}${attHTML(m)}</div><div class="mtm">${fmtM(m.ts)}${me && i == lo ? " · Sent" : ""}</div></div>`;
   }).join("") || `<div class="mut" style="margin:auto;text-align:center">No messages yet. Say hi to ${esc(o.n)} 👋</div>`;
-  const off = +T(o.t).dm === 0;
-  return `<div class="mlog" role="log" aria-live="polite" aria-label="Messages with ${esc(o.n)}" tabindex="0">${log}</div>${off ? `<div class="mcomp mut">${esc(o.n)} has turned messages off, so you can’t send new ones.</div>` : `<div class="mcomp"><input id="${id}" maxlength="500" autocomplete="off" placeholder="Write a message… (Enter to send)" aria-label="Message to ${esc(o.n)}" value="${esc(V.md[c.id] || "")}"><button class="btn" data-a="msend">Send</button></div><div class="err" id="merr" role="alert" style="padding:0 12px 6px"></div>`}`;
+  const off = +T(o.t).dm === 0, pend = (V.at && V.at[c.id]) || [];
+  return `<div class="mlog" role="log" aria-live="polite" aria-label="Messages with ${esc(o.n)}" tabindex="0">${log}</div>${off ? `<div class="mcomp mut">${esc(o.n)} has turned messages off, so you can’t send new ones.</div>` : `${pend.length ? `<div class="mpend" role="group" aria-label="Attachments ready to send">${pend.map((x, i) => `<div class="mchip">${isImgD(x.d) ? `<img src="${x.d}" alt="">` : `<span aria-hidden="true">📄</span>`}<span class="mcn">${esc(x.n)}</span><button class="ib" data-a="mrmatt" data-v="${i}" aria-label="Remove ${esc(x.n)}">✕</button></div>`).join("")}</div>` : ""}<div class="mcomp"><button class="ib mclip" data-a="mattach" aria-label="Attach a photo or file" title="Attach a photo or file (up to ${AT_MAX})">📎</button><input type="file" hidden multiple data-att accept="${AT_ACCEPT}" tabindex="-1"><input id="${id}" maxlength="500" autocomplete="off" placeholder="Write a message… (Enter to send)" aria-label="Message to ${esc(o.n)}" value="${esc(V.md[c.id] || "")}"><button class="btn" data-a="msend">Send</button></div><div class="err" id="merr" role="alert" style="padding:0 12px 6px"></div>`}`;
 }
 function mpHTML() {
   const c = getC(V.mc), o = c && other(c);
@@ -777,7 +888,10 @@ function mr(f) {
   if (n) n.outerHTML = navM();
   if (p) p.innerHTML = mpHTML();
   if (c) c.innerHTML = chatHTML();
-  document.querySelectorAll(".mlog").forEach((l) => (l.scrollTop = l.scrollHeight));
+  document.querySelectorAll(".mlog").forEach((l) => {
+    l.scrollTop = l.scrollHeight;
+    l.querySelectorAll("img").forEach((im) => im.addEventListener("load", () => (l.scrollTop = l.scrollHeight), { once: true }));
+  });
   if (f) $(f)?.focus();
 }
 const sideBg = (t) => `color-mix(in srgb,${t.accent} 28%,#0f1b24)`;
@@ -977,13 +1091,15 @@ function postCard(p, f) {
       ? p.cm.map((c) => {
           const x = user(c.u);
           return `<div class="cm" style="${bub(x)}"><b style="color:${T(x.t).name}">${esc(x.n)}</b><br>${esc(c.t)}</div>`;
-        }).join("") + `<div style="display:flex;gap:6px;margin-top:6px"><input id="cc" placeholder="Write a comment (Enter to send)" aria-label="Comment"><button class="btn" data-a="cmt" data-v="${p.id}">Send</button></div>`
+        }).join("") + `<div style="display:flex;gap:6px;margin-top:6px"><input id="cc" maxlength="300" placeholder="Write a comment (Enter to send)" aria-label="Comment"><button class="btn" data-a="cmt" data-v="${p.id}">Send</button></div>`
       : "",
     sch = p.schoolId && (p.schoolId !== S.me.schoolId || V.q.trim() || V.page == "school") ? `<span class="tag sch" title="${esc(schoolInfo(p.schoolId)?.name || "")}"><span class="sr">School: </span>${esc(sBadge(p.schoolId))}</span>` : "",
     cat = `<span class="tag" data-c="${esc(p.c)}"><span aria-hidden="true">${CI[p.c] || ""}</span> ${ann ? "Official announcement" : esc(p.c)}</span>`,
+    lg = p.b.length > 280 || (p.b.match(/\n/g) || []).length >= 5,
+    ex = !!(V.exp && V.exp[p.id]),
     org = p.org ? `<div class="mut orgl"><span aria-hidden="true">🏷</span> ${esc(p.org)}</div>` : "";
   if (f)
-    return `<article class="card fcard${ann ? " ann" : ""}${V.fresh == p.id ? " fresh" : ""}" aria-labelledby="ft${p.id}"><header class="fh"><button class="avb" data-a="visit" data-v="${a.id}" aria-label="View ${esc(a.n)}’s profile"><span class="av md">${avh(a)}</span></button><div class="fm"><a href="#" data-a="visit" data-v="${a.id}" class="fn">${esc(a.n)}</a>${verB(a)}${p.u == S.me.id ? ' <span class="tag">You</span>' : ""}<div class="mut"><time datetime="${new Date(p.ts).toISOString()}" title="${esc(fullT(p.ts))}">${ago(p.ts)}</time></div></div><span class="tags">${sch}${cat}</span></header>${org}<h3 id="ft${p.id}" class="ftt">${esc(p.t)}</h3><p class="fb">${esc(p.b)}</p><div class="mut fct">♥ ${p.l} ${p.l == 1 ? "like" : "likes"} · 💬 ${p.cm.length} ${p.cm.length == 1 ? "comment" : "comments"}</div><div class="fa">${likeBtn(p)} <button class="btn sm g" data-a="open" data-v="${p.id}" aria-expanded="${o}">💬 ${o ? "Hide comments" : "Comment"}</button></div>${cms}</article>`;
+    return `<article class="card fcard${ann ? " ann" : ""}${V.fresh == p.id ? " fresh" : ""}" aria-labelledby="ft${p.id}"><header class="fh"><button class="avb" data-a="visit" data-v="${a.id}" aria-label="View ${esc(a.n)}’s profile"><span class="av md">${avh(a)}</span></button><div class="fm"><a href="#" data-a="visit" data-v="${a.id}" class="fn">${esc(a.n)}</a>${verB(a)}${p.u == S.me.id ? ' <span class="tag">You</span>' : ""}<div class="mut"><time datetime="${new Date(p.ts).toISOString()}" title="${esc(fullT(p.ts))}">${ago(p.ts)}</time></div></div><span class="tags">${sch}${cat}</span></header>${org}<h3 id="ft${p.id}" class="ftt">${esc(p.t)}</h3><p class="fb${lg && !ex ? " clamp" : ""}" id="fb${p.id}">${esc(p.b)}</p>${lg ? `<button class="btn sm g fmore" data-a="pexp" data-v="${p.id}" aria-expanded="${ex}" aria-controls="fb${p.id}">${ex ? "Show less" : "Show more"}</button>` : ""}<div class="mut fct">♥ ${p.l} ${p.l == 1 ? "like" : "likes"} · 💬 ${p.cm.length} ${p.cm.length == 1 ? "comment" : "comments"}</div><div class="fa">${likeBtn(p)} <button class="btn sm g" data-a="open" data-v="${p.id}" aria-expanded="${o}">💬 ${o ? "Hide comments" : "Comment"}</button></div>${cms}</article>`;
   return `<article class="card${ann ? " ann" : ""}">${sch}${cat}${verB(a)}${p.u == S.me.id ? ' <span class="tag">You</span>' : ""}<h3 style="margin:6px 0 2px;font-size:18px">${esc(p.t)}</h3><div class="clip">${esc(p.b)}</div><div class="mut"><a href="#" data-a="visit" data-v="${a.id}" style="color:var(--cyd)">${esc(a.n)}</a> · ${p.l} likes · ${p.cm.length} comments</div><div style="margin-top:6px">${likeBtn(p)} <button class="btn sm g" data-a="open" data-v="${p.id}" aria-expanded="${o}">💬 ${o ? "Hide" : "Comments"}</button></div>${cms}</article>`;
 }
 function composeForm() {
@@ -1108,31 +1224,59 @@ function sideInner() {
 
 /* ---------- School form: sign-up, "complete your school", and Account Settings ---------- */
 const newSF = (mode) => {
-  const m = S.me, custom = !!(m && String(m.schoolId || "").startsWith("X-"));
+  const m = S.me, has = !!(m && m.schoolId), custom = has && String(m.schoolId).startsWith("X-");
   return {
     mode,
-    q: "",
-    sid: m && m.schoolId && !custom ? m.schoolId : null,
-    other: custom,
-    oname: custom ? m.schoolName : "",
-    cpid: m && m.schoolId && !custom ? m.campusId || "" : "",
+    q: has ? m.schoolName : "",
+    pick: has ? m.schoolName : "",
+    sid: has && !custom ? m.schoolId : null,
+    cpid: has && !custom ? m.campusId || "" : "",
     ctext: m && (custom || m.campusId === "OTHER") && m.campusName !== "Other Campus" ? m.campusName || "" : "",
+    ms: [],
     open: false,
     hi: -1,
     items: [],
     err: "",
   };
 };
+/* One field does everything. As the person types we predict schools; clicking a prediction picks it, and typing a
+   school's name (or abbreviation) in full is recognised automatically. Anything not listed is kept as an
+   unverified school. No separate modes, no "back" buttons. */
+function sfSync() {
+  const f = V.sf, ms = normS(f.q).length >= 2 ? matchSchools(f.q, customList()) : [], top = ms[0];
+  f.ms = ms;
+  if (top && top.score >= 99) {
+    const s = top.school;
+    f.cpid = top.campus ? top.campus.id : s.campuses.length == 1 ? s.campuses[0].id : f.sid === s.id ? f.cpid : "";
+    if (f.sid !== s.id) f.ctext = "";
+    f.sid = s.id;
+    f.pick = f.q;
+  } else if (!(f.sid && f.pick && normS(f.q) === normS(f.pick))) {
+    f.sid = null;
+    f.cpid = "";
+  }
+}
+function sfxHTML() {
+  const f = V.sf, s = f.sid ? schoolInfo(f.sid) : null, n = normS(f.q).length;
+  const ct = (l, ph) => `<label for="sfct">${l} <span class="mut">(optional)</span></label><input id="sfct" maxlength="40" autocomplete="off" value="${esc(f.ctext)}" placeholder="${ph}">`;
+  if (s) {
+    let h = `<div class="sfok" role="status"><span aria-hidden="true">✓</span><b>${esc(s.name)}</b>${s.custom ? `<span class="mut">Unverified</span>` : ""}</div>`;
+    if (s.custom) return h + ct("Campus / Branch", "e.g. Main Campus");
+    h += `<label for="sfc">Campus / Branch</label><select id="sfc" aria-describedby="sferr"><option value="">Select your campus</option>${s.campuses.map((c) => `<option value="${esc(c.id)}"${f.cpid == c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
+    return h + (f.cpid == "OTHER" ? ct("Campus name", "e.g. Clark") : "");
+  }
+  if (n >= 3 && !f.ms.length)
+    return `<div class="mut sfhint">“${esc(f.q.trim())}” isn’t on CampUs yet. We’ll add it as an unverified school.</div>` + ct("Campus / Branch", "e.g. Main Campus");
+  return `<div class="mut sfhint">${n >= 2 ? "Tap your school in the list, or keep typing its full name." : "Start typing, and we’ll suggest matching schools."}</div>`;
+}
+const sfx = () => {
+  const el = $("#sfx");
+  if (el) el.innerHTML = sfxHTML();
+};
 function sformHTML() {
-  const f = V.sf, s = f.sid ? schoolInfo(f.sid) : null, er = `<div class="err" id="sferr" role="alert">${esc(f.err)}</div>`;
-  let h;
-  if (f.other)
-    h = `<label for="sfo">School / University name</label><input id="sfo" maxlength="80" autocomplete="off" value="${esc(f.oname)}" placeholder="Full name of your school" aria-describedby="sfh sferr"><div id="sfh" class="mut">Schools that aren’t on CampUs yet are shown as unverified. <button class="btn sm g" data-a="sfchg">← Back to suggestions</button></div><label for="sfct">Campus / Branch <span class="mut">(optional)</span></label><input id="sfct" maxlength="40" autocomplete="off" value="${esc(f.ctext)}" placeholder="e.g. Main Campus">`;
-  else if (s)
-    h = `<span class="lbl">School / University</span><div class="sfok"><span aria-hidden="true">✓</span><b>${esc(s.name)}</b><button class="btn sm g" data-a="sfchg" aria-label="Change school, currently ${esc(s.name)}">Change</button></div><label for="sfc">Campus / Branch</label><select id="sfc" aria-describedby="sferr"><option value="">Select your campus</option>${s.campuses.map((c) => `<option value="${esc(c.id)}"${f.cpid == c.id ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>${f.cpid == "OTHER" ? `<label for="sfct">Campus name <span class="mut">(optional)</span></label><input id="sfct" maxlength="40" autocomplete="off" value="${esc(f.ctext)}" placeholder="e.g. Clark">` : ""}`;
-  else
-    h = `<label for="sfq">School / University</label><div class="combo"><input id="sfq" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sflist" aria-describedby="sfh sferr" autocomplete="off" spellcheck="false" placeholder="Type your school, e.g. CIIT, UST, UP Diliman" value="${esc(f.q)}"><ul id="sflist" class="sflist" role="listbox" aria-label="School suggestions" hidden></ul></div><div id="sfh" class="mut">Select a suggestion or choose Other school.</div><div id="sfst" class="sr" role="status" aria-live="polite"></div>`;
-  return h + er;
+  const f = V.sf;
+  sfSync();
+  return `<label for="sfq">School / University</label><div class="combo"><input id="sfq" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sflist" aria-describedby="sfx sferr" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Type your school, e.g. CIIT, UST, UP Diliman" value="${esc(f.q)}"><ul id="sflist" class="sflist" role="listbox" aria-label="School suggestions" hidden></ul></div><div id="sfx">${sfxHTML()}</div><div id="sfst" class="sr" role="status" aria-live="polite"></div><div class="err" id="sferr" role="alert">${esc(f.err)}</div>`;
 }
 function sfList() {
   const f = V.sf, l = $("#sflist"), inp = $("#sfq");
@@ -1144,18 +1288,17 @@ function sfList() {
     label: x.campus ? `${x.school.name} – ${x.campus.name}` : x.school.name,
     sub: x.campus ? `${x.school.abbr} · ${x.campus.name}` : x.school.custom ? "Unverified school" : [x.school.abbr, x.school.campuses.length > 1 ? x.school.campuses.length + " campuses" : x.school.campuses[0]?.name].filter(Boolean).join(" · "),
   }));
-  if (n >= 2) f.items.push({ other: true, label: "Other school", sub: "My university isn’t listed" });
+  /* a lone suggestion that is already the confirmed choice adds nothing */
+  const done = f.sid && f.items.length == 1 && f.items[0].sid == f.sid && (!f.items[0].cpid || f.items[0].cpid == f.cpid);
   if (f.hi >= f.items.length) f.hi = -1;
-  const open = f.open && n >= 2;
+  const open = f.open && f.items.length > 0 && !done;
   l.hidden = !open;
   inp.setAttribute("aria-expanded", String(open));
   if (open && f.hi >= 0) inp.setAttribute("aria-activedescendant", "sfop" + f.hi);
   else inp.removeAttribute("aria-activedescendant");
-  l.innerHTML =
-    (m.length ? "" : `<li class="sfno" role="presentation">No listed school matches “${esc(f.q.trim())}”.</li>`) +
-    f.items.map((x, i) => `<li id="sfop${i}" role="option" class="sfi${x.other ? " sfoth" : ""}${i == f.hi ? " on" : ""}" aria-selected="${i == f.hi}" data-a="sfpick" data-v="${i}"><b>${esc(x.label)}</b><span class="mut">${esc(x.sub)}</span></li>`).join("");
+  l.innerHTML = f.items.map((x, i) => `<li id="sfop${i}" role="option" class="sfi${i == f.hi ? " on" : ""}" aria-selected="${i == f.hi}" data-a="sfpick" data-v="${i}"><b>${esc(x.label)}</b><span class="mut">${esc(x.sub)}</span></li>`).join("");
   const st = $("#sfst");
-  if (st) st.textContent = open ? (m.length ? `${m.length} suggestion${m.length == 1 ? "" : "s"}. Use the up and down arrow keys, then Enter.` : "No listed school matches. Choose Other school if yours isn’t listed.") : "";
+  if (st) st.textContent = open ? `${f.items.length} suggestion${f.items.length == 1 ? "" : "s"}. Use the up and down arrow keys, then Enter.` : "";
   if (open && f.hi >= 0) $("#sfop" + f.hi)?.scrollIntoView({ block: "nearest" });
 }
 function sfr(focus) {
@@ -1180,12 +1323,7 @@ function sfKey(e) {
   if (e.key == "Enter") {
     e.preventDefault();
     if (f.open && f.hi >= 0) act("sfpick", String(f.hi));
-    else if (normS(f.q).length >= 2) {
-      f.err = "Pick a school from the list (arrow keys, then Enter) so we don’t guess wrong.";
-      $("#sferr").textContent = f.err;
-      f.open = true;
-      sfList();
-    }
+    else $(`[data-a="${S.me ? "sfsave" : "auth"}"]`)?.click();
     return true;
   }
   if (e.key == "Escape") {
@@ -1206,7 +1344,7 @@ function sfKey(e) {
 /* Validates the school form. Returns the data to save, or null after showing what to fix. */
 function sfCheck() {
   const f = V.sf,
-    bad = (m, id) => {
+    bad = (m, id, openList) => {
       f.err = m;
       const e = $("#sferr");
       if (e) e.textContent = m;
@@ -1215,22 +1353,27 @@ function sfCheck() {
         el.setAttribute("aria-invalid", "true");
         el.focus();
       }
+      if (openList) {
+        f.open = true;
+        sfList();
+      }
       return null;
     };
-  if (f.other) {
-    const n = f.oname.trim().replace(/\s+/g, " ");
-    if (n.length < 3) return bad("Enter your school’s full name (at least 3 characters).", "#sfo");
-    const m = matchSchools(n)[0];
-    if (m && m.score >= 85) return bad(`“${n}” looks like ${m.school.name}. Go back to the suggestions and choose it, so you join the right community.`, "#sfo");
-    const key = "X-" + slug(n),
-      ex = S.customSchools[key];
-    return { schoolId: key, schoolName: ex ? ex.name : n, campusId: f.ctext.trim() ? "custom" : "", campusName: f.ctext.trim(), custom: true };
+  sfSync();
+  const n = f.q.trim().replace(/\s+/g, " ");
+  if (f.sid) {
+    const s = schoolInfo(f.sid);
+    if (s.custom) return { schoolId: s.id, schoolName: s.name, campusId: f.ctext.trim() ? "custom" : "", campusName: f.ctext.trim(), custom: true };
+    if (!f.cpid) return bad("Select your campus.", "#sfc");
+    const c = s.campuses.find((k) => k.id == f.cpid);
+    return { schoolId: s.id, schoolName: s.name, campusId: f.cpid, campusName: f.cpid == "OTHER" ? f.ctext.trim() || "Other Campus" : c.name, custom: false };
   }
-  if (!f.sid) return bad("Choose your school from the suggestions, or pick “Other school”.", "#sfq");
-  const s = schoolInfo(f.sid);
-  if (!f.cpid) return bad("Select your campus.", "#sfc");
-  const c = s.campuses.find((k) => k.id == f.cpid);
-  return { schoolId: s.id, schoolName: s.name, campusId: f.cpid, campusName: f.cpid == "OTHER" ? f.ctext.trim() || "Other Campus" : c.name, custom: false };
+  if (n.length < 3) return bad("Type your school’s name, then pick it from the suggestions.", "#sfq", true);
+  const m = matchSchools(n, customList())[0];
+  if (m && m.score >= 85) return bad(`“${n}” looks like ${m.school.name}. Pick it from the suggestions so you join the right community.`, "#sfq", true);
+  const key = "X-" + slug(n),
+    ex = S.customSchools[key];
+  return { schoolId: key, schoolName: ex ? ex.name : n, campusId: f.ctext.trim() ? "custom" : "", campusName: f.ctext.trim(), custom: true };
 }
 
 /* ---------- Header, profile menu, login, setup ---------- */
@@ -1249,7 +1392,7 @@ const hdrHTML = () =>
 const brandBlock = (sub) => `<div class="lbrand"><img src="img/campus-logo.png" alt="" width="52" height="60"><div><h1>CampUs</h1><p class="mut" style="margin:0">${sub}</p></div></div>`;
 function loginHTML() {
   const up = V.login == "up";
-  return `<div class="login card">${brandBlock("A space to belong, a community to connect")}<h2 class="lh">${up ? "Create your account" : "Log in"}</h2><p class="mut" style="margin-top:0">${up ? "Join your school’s community in a minute. All fields are required except where noted." : "Welcome back. Log in to continue."}</p>${up ? `<label for="ln">Display name</label><input id="ln" autocomplete="nickname" maxlength="30" aria-describedby="lerr"><div id="sform">${sformHTML()}</div>` : ""}<label for="le">Email</label><input id="le" type="email" autocomplete="email" aria-describedby="lerr" placeholder="you@example.com"><label for="lp">Password</label><input id="lp" type="password" autocomplete="${up ? "new-password" : "current-password"}" aria-describedby="lerr" placeholder="At least 8 characters"><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" data-showpw> Show password</label><div class="err" id="lerr" role="alert" style="min-height:22px"></div><button class="btn" style="width:100%" data-a="auth">${up ? "Sign up" : "Log in"}</button><p><a href="#" data-a="tog" style="color:var(--cyd)">${up ? "I already have an account" : "Create an account"}</a></p></div>`;
+  return `<div class="login card">${brandBlock("Your campus community, and everyone else’s.")}<h2 class="lh">${up ? "Create your account" : "Log in"}</h2><p class="mut" style="margin-top:0">${up ? "Join your school’s community in a minute. All fields are required except where noted." : "Welcome back. Log in to continue."}</p>${up ? `<label for="ln">Display name</label><input id="ln" autocomplete="nickname" maxlength="30" aria-describedby="lerr"><div id="sform">${sformHTML()}</div>` : ""}<label for="le">Email</label><input id="le" type="email" autocomplete="email" aria-describedby="lerr" placeholder="you@example.com"><label for="lp">Password</label><input id="lp" type="password" name="password" autocomplete="${up ? "off" : "current-password"}" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="lerr" placeholder="At least 8 characters"><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" data-showpw aria-controls="lp"> Show password</label><div class="err" id="lerr" role="alert" style="min-height:22px"></div><button class="btn" style="width:100%" data-a="auth">${up ? "Sign up" : "Log in"}</button><p><a href="#" data-a="tog" style="color:var(--cyd)">${up ? "I already have an account" : "Create an account"}</a></p></div>`;
 }
 function setupHTML() {
   return `<div class="login card">${brandBlock("One quick step")}<h2 class="lh">Which school are you from?</h2><p class="mut" style="margin-top:0">CampUs groups conversations by school. Choose yours and your Home Feed will show your campus community. Your posts, likes, comments and messages stay exactly as they are.</p><div id="sform">${sformHTML()}</div><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-a="sfsave">Save and continue</button><button class="btn g" data-a="setupskip">Remind me later</button></div></div>`;
@@ -1311,7 +1454,29 @@ const ds = () => {
 window.addEventListener("beforeunload", (e) => {
   if (isDirty()) { e.preventDefault(); e.returnValue = ""; }
 });
+document.addEventListener("paste", (e) => {
+  const t = e.target;
+  if (!t || (t.id != "mi" && t.id != "ci")) return;
+  const fs = [...((e.clipboardData && e.clipboardData.files) || [])];
+  if (!fs.length) return;
+  e.preventDefault();
+  addAtt(fs);
+});
+const dropOk = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files") && e.target.closest && e.target.closest(".mthread,.cw") && $(".mcomp [data-att]");
+document.addEventListener("dragover", (e) => {
+  if (dropOk(e)) e.preventDefault();
+});
+document.addEventListener("drop", (e) => {
+  if (!dropOk(e)) return;
+  e.preventDefault();
+  addAtt([...e.dataTransfer.files]);
+});
 document.addEventListener("keydown", (e) => {
+  if (e.key == "Escape" && $("#lb")) {
+    e.preventDefault();
+    lbClose();
+    return;
+  }
   const t = e.target, typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable;
   if (t.id == "sfq" && sfKey(e)) return;
   if (V.pdd) {
@@ -1350,7 +1515,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key == "Enter" && t.tagName == "INPUT" && !e.shiftKey) {
-    const m = { le: "auth", lp: "auth", ln: "auth", cc: "cmt", wc: "wall", mi: "msend", ci: "msend" }[t.id] || (/^sf(o|ct)$/.test(t.id) ? (S.me ? "sfsave" : "auth") : null);
+    const m = { le: "auth", lp: "auth", ln: "auth", cc: "cmt", wc: "wall", mi: "msend", ci: "msend" }[t.id] || (/^sfct$/.test(t.id) ? (S.me ? "sfsave" : "auth") : null);
     if (m) { e.preventDefault(); $(`[data-a="${m}"]`)?.click(); }
   }
   if (e.key == "Enter" && (e.ctrlKey || e.metaKey) && t.id == "pb") $('[data-a="post"]')?.click();
@@ -1417,14 +1582,21 @@ document.addEventListener("input", (e) => {
     return;
   }
   if (b.id == "po") return void (V.d.o = b.value);
+  if (b.id == "lp") {
+    const sw = $("[data-showpw]");
+    if (sw && !sw.checked && b.type !== "password") b.type = "password";
+    return;
+  }
   if (b.id == "sfq") {
     Object.assign(V.sf, { q: b.value, open: true, hi: -1, err: "" });
     b.removeAttribute("aria-invalid");
     $("#sferr").textContent = "";
+    sfSync();
+    sfx();
     return sfList();
   }
-  if (b.id == "sfo" || b.id == "sfct") {
-    V.sf[b.id == "sfo" ? "oname" : "ctext"] = b.value;
+  if (b.id == "sfct") {
+    V.sf.ctext = b.value;
     V.sf.err = "";
     b.removeAttribute("aria-invalid");
     $("#sferr").textContent = "";
@@ -1444,6 +1616,12 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const b = e.target;
+  if (b.dataset && b.dataset.att !== undefined) {
+    const fs = [...b.files];
+    b.value = "";
+    addAtt(fs);
+    return;
+  }
   if (b.id == "pc") {
     V.d.c = b.value;
     render();
@@ -1452,9 +1630,16 @@ document.addEventListener("change", (e) => {
   }
   if (b.id == "sfc") {
     Object.assign(V.sf, { cpid: b.value, err: "" });
-    return sfr("#sfc");
+    b.removeAttribute("aria-invalid");
+    $("#sferr").textContent = "";
+    sfx();
+    return $("#sfc")?.focus();
   }
-  if (b.hasAttribute("data-showpw")) $("#lp").type = b.checked ? "text" : "password";
+  if (b.hasAttribute("data-showpw")) {
+    const lp = $("#lp");
+    lp.type = b.checked ? "text" : "password";
+    lp.focus();
+  }
   if (b.hasAttribute("data-plain")) {
     V.plain = b.checked;
     render();
@@ -1895,21 +2080,47 @@ function act(a, v) {
       V.chat = { open: 0, min: 0, cid: null };
       mr('[data-a="cht"]');
     },
+    mattach() {
+      document.querySelector(".mcomp [data-att]")?.click();
+    },
+    mrmatt() {
+      const c = getC(curC()), l = c && V.at[c.id];
+      if (!l) return;
+      const gone = l.splice(+v, 1)[0];
+      if (!l.length) delete V.at[c.id];
+      mr("#" + (curC() == V.chat.cid && V.page != "msgs" ? "ci" : "mi"));
+      toast("Removed " + (gone ? gone.n : "attachment"));
+    },
+    aview() {
+      const c = getC(curC()), [ts, i] = String(v).split(":"), m = c && c.m.find((x) => String(x.ts) === ts), a = m && m.a && m.a[+i];
+      if (a && isImgD(a.d)) lbOpen(a, document.querySelector(`[data-a="aview"][data-v="${CSS.escape(v)}"]`));
+    },
     msend() {
       const i = $("#mi") || $("#ci"), c = getC(curC()), er = $("#merr");
       if (!i || !c) return;
-      const t = i.value.trim();
-      if (!t) {
-        er.textContent = "Type a message before sending.";
+      const t = i.value.trim(), at = V.at[c.id] || [];
+      if (!t && !at.length) {
+        er.textContent = "Type a message or attach a file before sending.";
         i.setAttribute("aria-invalid", "true");
         return i.focus();
       }
       if (+T(other(c).t).dm === 0) return (er.textContent = other(c).n + " has turned messages off.");
-      const ts = Date.now();
-      c.m.push({ f: S.me.id, t, ts });
+      const ts = Date.now(), msg = { f: S.me.id, t, ts };
+      if (at.length) msg.a = at;
+      c.m.push(msg);
+      const was = c.rd[S.me.id];
       c.rd[S.me.id] = ts;
-      delete V.md[c.id];
       const ok = save();
+      if (!ok && at.length) {
+        c.m.pop();
+        c.rd[S.me.id] = was;
+        mr("#" + i.id);
+        const e2 = $("#merr");
+        if (e2) e2.textContent = "Couldn’t send: this browser’s storage is full. Remove an attachment or delete an old conversation, then try again.";
+        return;
+      }
+      delete V.md[c.id];
+      delete V.at[c.id];
       mr("#" + i.id);
       if (!ok) toast("Couldn’t save on this device. Storage may be full.");
     },
@@ -1970,23 +2181,31 @@ function act(a, v) {
       render();
       toast("No problem. You can add your school any time from Account Settings.");
     },
+    pexp() {
+      V.exp = V.exp || {};
+      const on = !V.exp[v];
+      V.exp[v] = on;
+      const p = $("#fb" + v), bt = document.querySelector(`.fmore[data-v="${CSS.escape(v)}"]`);
+      if (p) p.classList.toggle("clamp", !on);
+      if (bt) {
+        bt.textContent = on ? "Show less" : "Show more";
+        bt.setAttribute("aria-expanded", String(on));
+      }
+    },
     sfpick() {
       const f = V.sf, it = f.items[+v];
       if (!it) return;
-      f.err = "";
-      if (it.other) {
-        Object.assign(f, { other: true, sid: null, oname: f.q.trim(), cpid: "", ctext: "", open: false });
-        return sfr("#sfo");
-      }
       const s = schoolInfo(it.sid);
-      Object.assign(f, { sid: it.sid, other: false, q: "", open: false, hi: -1, ctext: "", cpid: it.cpid || (s.campuses.length == 1 ? s.campuses[0].id : "") });
-      sfr(f.cpid ? '[data-a="sfchg"]' : "#sfc");
-      toast("Selected " + it.label);
-    },
-    sfchg() {
-      const f = V.sf;
-      Object.assign(f, { q: f.other ? f.oname : "", sid: null, other: false, cpid: "", ctext: "", err: "", open: false, hi: -1 });
-      sfr("#sfq");
+      Object.assign(f, { sid: it.sid, q: it.label, pick: it.label, open: false, hi: -1, err: "", ctext: "", cpid: it.cpid || (s.campuses.length == 1 ? s.campuses[0].id : "") });
+      const inp = $("#sfq");
+      if (inp) {
+        inp.value = it.label;
+        inp.removeAttribute("aria-invalid");
+      }
+      $("#sferr").textContent = "";
+      sfx();
+      sfList();
+      ($("#sfc") && !f.cpid ? $("#sfc") : inp)?.focus();
     },
     school() {
       if (!discardOk()) return;
@@ -2038,6 +2257,7 @@ function resetView() {
     mc: null,
     ms: "",
     md: {},
+    at: {},
     mnew: 0,
     ptab: "posts",
     chat: { open: 0, min: 0, cid: null },

@@ -1,3 +1,7 @@
+/* CampUs school directory and matching.
+   Pure data + logic: no DOM, no storage. To add a university or a campus, add an entry below;
+   nothing else in the app hardcodes school names. A campus with id "OTHER" lets people name a campus
+   that isn't listed yet. */
 const SCHOOLS = [
   {
     id: "CIIT",
