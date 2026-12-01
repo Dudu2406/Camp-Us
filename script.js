@@ -1141,7 +1141,7 @@ function bodyPeople() {
   const l = S.users.filter((u) => u.id !== m.id && u.schoolId === m.schoolId && +T(u.t).ls !== 0 && u.n.toLowerCase().includes(q));
   return `<h3 style="margin:0 0 2px">Classmates <span class="mut">${l.length}</span></h3><div class="mut" style="margin:0 0 8px">Students at ${esc(sch)}. <a href="#" data-a="nav" data-v="people">Find people from other schools</a></div><div class="fr">${l.map((u) => `<button class="ftile" data-a="visit" data-v="${u.id}"><img src="${T(u.t).av || DEFAV}" alt=""><span>${esc(u.n)}</span></button>`).join("") || `<span class="mut">${q ? "No classmates match “" + esc(V.q.trim()) + "”." : "No classmates from your school yet."}</span>`}</div>`;
 }
-const rulesBlock = () => `<div class="card"><button class="btn g sm" data-a="rules" aria-expanded="${S.rules}">${S.rules ? "▾" : "▸"} Rules</button>${S.rules ? `<ul><li>Be respectful</li><li>No harassment or hate speech</li><li>No spam or unauthorized selling</li></ul>` : ""}</div>`;
+const rulesBlock = () => `<div class="card"><button class="btn g sm" data-a="rules" aria-expanded="${S.rules}">${S.rules ? "▾" : "▸"} Rules</button>${S.rules ? `<ul><li>Be respectful</li><li>No harassment or hate speech</li><li>No spam or unauthorized selling</li><li>No Misinformation or Impersonation</li><li>Respect Copyright and Ownership</li><li>No Inappropriate or Explicit Content</li></ul>` : ""}</div>`;
 function pgVars(t) {
   const dk = t.card == "dark",
     o = Math.max(+t.op, 92) / 100;
