@@ -187,7 +187,7 @@ const SEED = {
       w: [{ u: "u3", t: "Loved your org fair poster 🎨", r: 4 }],
     }),
     U("u3", "Jo", "Sunset", {
-      av: "img/Profile3.jpg",
+      av: "img/p9.jpg",
       vw: 541,
       bio: "BSIT 2nd year",
       st: "Looking for org mates",
@@ -197,6 +197,7 @@ const SEED = {
       about: "Org officer. Come say hi at the booth!",
     }),
     U("u4", "John", "Forest", {
+      av: "img/john.jpg",
       vw: 322,
       bio: "BS Game Dev",
       st: "Playing Valorant",
@@ -214,6 +215,7 @@ const SEED = {
       about: "Official announcements and campus advisories from the CIIT Student Affairs office.",
     }),
     U("u5", "Anya", "Bubblegum", {
+      av: "img/p5.jpg",
       vw: 410,
       bio: "BS Nursing 2nd year",
       st: "First duty week",
@@ -223,6 +225,8 @@ const SEED = {
       about: "Survives on iced coffee and a very good playlist.",
     }),
     U("u6", "Migs", "Sunset", {
+      av: "img/Profile3.jpg",
+      av: "img/p6.jpg",
       vw: 275,
       bio: "BS Accountancy 3rd year",
       st: "Board exam grind",
@@ -231,7 +235,8 @@ const SEED = {
       int: "basketball, spreadsheets, street food",
       about: "Number cruncher and weekend ballplayer.",
     }),
-    U("u7", "Trina", "Forest", {
+    U("u7", "Kobe", "Forest", {
+      av: "img/p7.png",
       vw: 198,
       bio: "BS Psychology 1st year",
       st: "Reading for class",
@@ -240,7 +245,8 @@ const SEED = {
       int: "journaling, indie music, tea",
       about: "Always up for a good conversation.",
     }),
-    U("u8", "Paolo", "Midnight", {
+    U("u8", "Tala", "Midnight", {
+      av: "img/p8.jpg",
       vw: 640,
       bio: "BS Computer Science 4th year",
       st: "Thesis season",
