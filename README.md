@@ -1,0 +1,36 @@
+# CampUs
+
+A multi-university student forum. Plain HTML, CSS and JavaScript; all data lives in this browser's `localStorage` (no backend, no Firebase). Open `index.html` or serve the folder with any static server.
+
+## Test accounts
+| Account | Email | Password | Notes |
+|---|---|---|---|
+| Mochi | demo@ciit.edu.ph | ciit1234 | Regular CIIT (Quezon City) student |
+| CIIT Student Affairs | studentaffairs@ciit.edu.ph | Announce2026 | Verified CIIT school representative; the only built-in account that can post Announcements |
+
+New accounts can be created from the login screen. Passwords for them are salted and hashed in storage. To start fresh, clear this site's storage in the browser.
+
+## Where things live
+- `schools.js`: the only place schools, campuses and aliases are defined, plus the autocomplete matcher. Add a university or campus here.
+- `script.js`: app logic. Search for `Schools, roles, search and feed ranking` (helpers), `School form` (autocomplete/campus UI), `searchBody`, `schoolBody`.
+- Post/user school fields: `schoolId, schoolName, campusId, campusName` on users; `schoolId, campusId` on posts.
+- Roles: `role` is `member`, `school_rep` or `admin`; `verified` must be `true` for the last two. Nothing in the UI can grant a role. Announcement posting is checked in `canAnn()`, again inside the `post` action, and on load.
+
+## HCI principles: where each is demonstrated
+| Principle | Where |
+|---|---|
+| User-centered design | Home Feed opens on your own school and campus; the sidebar people list shows only students from your own school (not every account) with a link to People for other schools; existing users without a school get a one-step prompt with "Remind me later"; announcement option appears only for those allowed, with a plain-language reason for everyone else. |
+| Consistency and standards | One set of category pills (All, Announcements, Concerns, Org Updates, Discussions) on Home, school pages and search; one post card, one people card, one school-chip style; nav order identical on desktop and mobile. |
+| Visibility of system status and feedback | "Your Campus · CIIT · Quezon City" label; "Showing N of M posts for CIIT"; live result counts in search; toasts for post, school update, login; "Signed in as" in the profile menu; confirmed-school chip after choosing. |
+| User control and freedom | Cancel and Back everywhere; Escape closes menus and suggestions; Change button on a chosen school; clear-search; confirm before switching schools; unsaved-profile guard; Back from a school page restores your search. |
+| Error prevention and recovery | School must be confirmed from suggestions, never guessed; typed "Other school" that matches a listed school is blocked with guidance; campus required; duplicate email, short password, invalid email and reserved names are caught inline with `aria-invalid` and focus on the field; announcements re-checked on save. |
+| Recognition rather than recall | Autocomplete shows full names, abbreviations and campuses; categories carry icon + name and a description tooltip and in the composer; the school badge appears on cross-school posts; the avatar, name and quote sit together in one profile header card; the sidebar list is labelled "Classmates" with the school it covers. |
+| Visual hierarchy and readability | One `h1` per page, `h2` per search section; official announcements get a gold edge, icon and "Official announcement" text (not color alone); verified badge; consistent spacing and contrast-checked badge colors. |
+| Accessibility and inclusive design | Combobox/listbox ARIA with `aria-activedescendant`, live-region suggestion counts, menu roles and arrow-key navigation, visible focus rings, 44px touch targets, labels on every field, skip link, reduced-motion respected. |
+| Navigation and interaction efficiency | Four predictable destinations; profile dropdown on desktop, bottom bar on mobile; `/` focuses search; Enter submits school fields; search finds schools, people, organizations and posts in one place. |
+| Motion and transitions | Short fade on the profile menu, chevron flip and card entrance; all disabled under `prefers-reduced-motion`. |
+
+## Known limits (localhost build)
+- Messages and posts are stored per browser, so they are not delivered between devices.
+- There is no password reset (it would need an email service).
+- Roles can be edited by anyone with access to the browser's storage; real enforcement needs a server.
