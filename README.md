@@ -8,6 +8,8 @@ A multi-university student forum. Plain HTML, CSS and JavaScript; all data lives
 | Mochi | demo@ciit.edu.ph | ciit1234 | Regular CIIT (Quezon City) student |
 | CIIT Student Affairs | studentaffairs@ciit.edu.ph | Announce2026 | Verified CIIT school representative; the only built-in account that can post Announcements |
 
+Use **Forgot password?** on the login screen to try the recovery flow: any valid email, then any 6 digits (no email is really sent), then a new password. It resets the password for a matching account, including the two test accounts above.
+
 New accounts can be created from the login screen. Passwords for them are salted and hashed in storage. To start fresh, clear this site's storage in the browser.
 
 ## Where things live
@@ -29,6 +31,9 @@ New accounts can be created from the login screen. Passwords for them are salted
 | Accessibility and inclusive design | Combobox/listbox ARIA with `aria-activedescendant`, live-region suggestion counts, menu roles and arrow-key navigation, visible focus rings, 44px touch targets, labels on every field, skip link, reduced-motion respected. |
 | Navigation and interaction efficiency | Four predictable destinations; profile dropdown on desktop, bottom bar on mobile; `/` focuses search; Enter submits school fields; search finds schools, people, organizations and posts in one place. |
 | Motion and transitions | Short fade on the profile menu, chevron flip and card entrance; all disabled under `prefers-reduced-motion`. |
+
+## Forgot password (simulated)
+Three steps with a "Step N of 3" label: email, 6-digit code, new password. The code field only accepts digits, stops at 6 and says how many were entered if it is short. The code itself is never checked (no email service in a localhost build). If no account matches the email, step 3 says so and offers to try another email or create an account. Escape and "Back to log in" leave at any step, and the email you typed carries over so it never has to be retyped. After saving, you return to Log in with the email filled in and a confirmation. Real recovery needs a server that emails a one-time code and checks it.
 
 ## Chat attachments
 Paperclip button (also paste or drag a file into the chat). Up to 4 per message: photos (shrunk automatically to about 300 KB, click to enlarge, Esc closes) and PDF, Word, Excel, PowerPoint, text, CSV or zip files under 500 KB. They are stored with the message in `localStorage`, so a very full browser may refuse a send; the draft and attachments are kept so you can remove one and retry.
