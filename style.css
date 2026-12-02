@@ -808,3 +808,7 @@ a.sl{color:inherit;text-decoration:underline}
 /* ---------- Chat: unsend ---------- */
 .munsend{display:inline-block;padding:6px 4px;margin:-6px 0;border:0;border-radius:6px;background:none;color:#566873;font:inherit;text-decoration:underline;cursor:pointer}
 .munsend:hover{color:#12212b;background:rgba(127,127,127,.15)}
+
+/* Comment rows: the box shrinks, the Send button never wraps ("Sen / d") */
+#cc,#wc{flex:1;min-width:0}
+[data-a="cmt"],[data-a="wall"],[data-a="msend"]{flex:none;white-space:nowrap}
