@@ -812,3 +812,8 @@ a.sl{color:inherit;text-decoration:underline}
 /* Comment rows: the box shrinks, the Send button never wraps ("Sen / d") */
 #cc,#wc{flex:1;min-width:0}
 [data-a="cmt"],[data-a="wall"],[data-a="msend"]{flex:none;white-space:nowrap}
+
+/* Chat popup: size avatars like the Messages page, and keep "+ New" on one line */
+.cw .av{width:40px;height:40px;font-size:16px;background:#c5ccc8}
+.cwtop input{flex:1;min-width:0}
+[data-a="mnew"]{flex:none;white-space:nowrap}
